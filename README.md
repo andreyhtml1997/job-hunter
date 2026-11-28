@@ -2,12 +2,12 @@
 
 A small AI-agent pipeline in Python that reads the official DOU vacancy feed every morning for jobs with mobilization deferment (бронювання), scores them against my profile with an LLM, and sends the top matches to Telegram.
 
-**Status:** Day 1 of 11 — the collector downloads the DOU feed and logs how many vacancies it found.
+**Status:** Day 2 of 11 — the bot downloads the DOU feed and saves every vacancy as structured JSON (`data/vacancies.json`).
 
 ## Roadmap
 
 - [x] Collector: download the DOU RSS feed, logging
-- [ ] Parser: title, company, city, link, description → JSON
+- [x] Parser: position, company, salary, cities, link, description → JSON
 - [ ] SQLite storage: only new vacancies, retries on network errors
 - [ ] LLM filter: score 0–10 with a reason, strict JSON output
 - [ ] Cost/quality comparison: Gemini vs OpenAI vs Anthropic vs local (Ollama)

@@ -21,12 +21,14 @@ def fetch_text(url: str, user_agent: str, timeout: float) -> str:
 
 
 def parse_feed(xml_text: str) -> list[dict]:
-    """Every <item> in the RSS feed → {"title": ..., "link": ...}."""
+    """Every <item> in the RSS feed → {"title", "link", "description", "pub_date"}."""
     root = ET.fromstring(xml_text)  # like new DOMParser().parseFromString(xml, "text/xml")
     return [
         {
             "title": (item.findtext("title") or "").strip(),
             "link": (item.findtext("link") or "").strip(),
+            "description": item.findtext("description") or "",
+            "pub_date": item.findtext("pubDate"),
         }
         for item in root.iter("item")  # list comprehension ≈ array.map()
     ]
