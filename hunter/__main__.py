@@ -10,8 +10,8 @@ from pathlib import Path
 
 import requests
 
-from hunter import store
-from hunter.config import DATA_DIR, DB_PATH, load_settings
+from hunter import score, store
+from hunter.config import DATA_DIR, DB_PATH, PROFILE_PATH, load_settings
 from hunter.fetch import fetch_text, make_session, parse_feed
 from hunter.log import setup_logging
 from hunter.parse import to_vacancy
@@ -59,15 +59,20 @@ def main() -> int:
             known_before = store.count(conn)
             fresh = store.save(conn, vacancies)
             waiting = len(store.pending(conn))
+            report(vacancies, fresh, known_before, waiting)
+            return run_scoring(conn, settings)
     except sqlite3.Error as error:
         log.error("Database error (%s): %s", DB_PATH.name, error)
         return 1
 
+
+def report(vacancies: list[dict], fresh: list[dict], known_before: int, waiting: int) -> None:
+    """Write the JSON files and log what this run found."""
     write_json(DATA_DIR / "vacancies.json", vacancies)  # everything in today's feed
     write_json(DATA_DIR / "new.json", fresh)  # only the ones this run saw first
 
     log.info(
-        "Feed: %d | new: %d | already known: %d | waiting for processing: %d",
+        "Feed: %d | new: %d | already known: %d | waiting for the LLM: %d",
         len(vacancies), len(fresh), len(vacancies) - len(fresh), waiting,
     )
     for v in fresh:
@@ -80,6 +85,28 @@ def main() -> int:
         # older ones scrolled off before we looked: some vacancies were missed.
         log.warning("All %d feed vacancies are new - some may have been missed. Run more often.",
                     len(vacancies))
+
+
+def run_scoring(conn: sqlite3.Connection, settings) -> int:
+    """Day 4: LLM score for every vacancy still waiting."""
+    if not settings.anthropic_key:
+        log.warning("SC_ANTHROPIC_KEY is empty in .env - LLM scoring skipped")
+        return 0
+    if not PROFILE_PATH.exists():
+        log.error("%s not found - copy profile.example.md and fill it in", PROFILE_PATH.name)
+        return 1
+
+    profile = PROFILE_PATH.read_text(encoding="utf-8")
+    client = score.make_client(settings.anthropic_key)
+    scored, usage = score.score_pending(conn, client, settings.llm_model, profile)
+
+    scored.sort(key=lambda v: v["score"], reverse=True)  # like arr.sort((a, b) => b.score - a.score)
+    write_json(DATA_DIR / "scored.json", scored)
+    log.info(
+        "Scored %d with %s | tokens in %d, cache read %d, cache write %d, out %d | $%.4f",
+        len(scored), settings.llm_model, usage.input, usage.cache_read, usage.cache_write,
+        usage.output, usage.cost,
+    )
     return 0
 
 

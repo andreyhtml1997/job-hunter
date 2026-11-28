@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
 LOG_DIR = ROOT / "logs"
 DB_PATH = DATA_DIR / "hunter.db"  # SQLite: one file, no server to install
+PROFILE_PATH = ROOT / "profile.md"  # who the candidate is; git-ignored, see profile.example.md
 
 load_dotenv(ROOT / ".env")  # does nothing if .env is missing
 
@@ -21,6 +22,8 @@ class Settings:
     user_agent: str
     log_level: str
     request_timeout: float
+    anthropic_key: str | None  # None = LLM scoring is skipped
+    llm_model: str
 
 
 def load_settings() -> Settings:
@@ -33,4 +36,6 @@ def load_settings() -> Settings:
         user_agent=os.getenv("USER_AGENT", "job-hunter/0.1"),
         log_level=os.getenv("LOG_LEVEL", "INFO").upper(),
         request_timeout=float(os.getenv("REQUEST_TIMEOUT", "15")),
+        anthropic_key=os.getenv("SC_ANTHROPIC_KEY") or None,  # "" in .env counts as not set
+        llm_model=os.getenv("LLM_MODEL", "claude-haiku-5-5"),
     )

@@ -80,3 +80,27 @@ def test_database_survives_reopen(tmp_path):
     assert store.save(second, [vacancy("1")]) == []
     assert store.count(second) == 1
     second.close()
+
+
+def test_old_database_gets_new_columns(tmp_path):
+    import sqlite3
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)  # a Day 3 table: no score columns yet
+    old.execute("CREATE TABLE vacancies (id TEXT PRIMARY KEY, position TEXT NOT NULL, company TEXT NOT NULL,"
+                " salary TEXT, cities TEXT NOT NULL, link TEXT NOT NULL, published TEXT,"
+                " description TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new',"
+                " first_seen TEXT NOT NULL, last_seen TEXT NOT NULL)")
+    old.close()
+
+    conn = store.connect(path)
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(vacancies)")}
+    conn.close()
+    assert {"score", "deferment", "reason", "model", "scored_at"} <= columns
+
+
+def test_save_score_marks_processed(conn):
+    store.save(conn, [vacancy("1"), vacancy("2")])
+    store.save_score(conn, "1", 8, True, "Подходит", "claude-haiku-5-5")
+    assert [v["id"] for v in store.pending(conn)] == ["2"]
+    row = conn.execute("SELECT * FROM vacancies WHERE id = '1'").fetchone()
+    assert (row["status"], row["score"], row["deferment"], row["reason"]) == ("scored", 8, 1, "Подходит")

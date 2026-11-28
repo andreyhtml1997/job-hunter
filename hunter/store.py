@@ -27,6 +27,16 @@ CREATE TABLE IF NOT EXISTS vacancies (
 CREATE INDEX IF NOT EXISTS vacancies_status ON vacancies (status);
 """
 
+# Columns added after Day 3. CREATE TABLE IF NOT EXISTS skips an existing table,
+# so an old database gets them via ALTER TABLE (a tiny migration).
+LATER_COLUMNS = {
+    "score": "INTEGER",        # 0-10 from the LLM (Day 4)
+    "deferment": "INTEGER",    # 1 = the vacancy offers mobilization deferment
+    "reason": "TEXT",          # why this score, in Russian
+    "model": "TEXT",           # which model scored it
+    "scored_at": "TEXT",       # UTC
+}
+
 # :name placeholders = a prepared statement, like `$1` in node-postgres.
 # Never build SQL with f-strings: a quote in a company name would break it (SQL injection).
 INSERT = """
@@ -51,7 +61,16 @@ def connect(path: Path | str) -> sqlite3.Connection:
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row  # rows behave like dicts: row["company"]
     conn.executescript(SCHEMA)
+    _migrate(conn)
     return conn
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(vacancies)")}
+    with conn:
+        for name, sql_type in LATER_COLUMNS.items():
+            if name not in existing:
+                conn.execute(f"ALTER TABLE vacancies ADD COLUMN {name} {sql_type}")  # names are ours, not user input
 
 
 def _now() -> str:
@@ -98,3 +117,15 @@ def set_status(conn: sqlite3.Connection, ids: list[str], status: str) -> None:
 def count(conn: sqlite3.Connection) -> int:
     """How many vacancies are stored in total."""
     return conn.execute("SELECT COUNT(*) FROM vacancies").fetchone()[0]
+
+
+def save_score(conn: sqlite3.Connection, id_: str, score: int, deferment: bool, reason: str,
+               model: str, now: str | None = None) -> None:
+    """Store the LLM verdict and mark the vacancy as processed ("scored")."""
+    with conn:
+        conn.execute(
+            """UPDATE vacancies SET score = ?, deferment = ?, reason = ?, model = ?,
+                   scored_at = ?, status = 'scored'
+               WHERE id = ?""",
+            (score, int(deferment), reason, model, now or _now(), id_),
+        )
