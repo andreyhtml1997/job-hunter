@@ -10,8 +10,9 @@ A small AI-agent pipeline in Python that reads the official DOU vacancy feed eve
 - [x] Parser: position, company, salary, cities, link, description → JSON
 - [x] SQLite storage: only new vacancies, retries on network errors
 - [ ] LLM filter: score 0–10 with a reason, strict JSON output
-- [ ] Cost/quality comparison: Gemini vs OpenAI vs Anthropic vs local (Ollama)
-- [ ] Delivery: Telegram, daily schedule, Google Sheets via OAuth
+- [ ] Cost/quality comparison on a small labeled eval set: Gemini vs OpenAI vs Anthropic vs local (Ollama)
+- [ ] Delivery: Telegram with a webhook for 👍/👎 feedback, schedule every 2 hours, Google Sheets via OAuth
+- [ ] Docker image and GitHub Actions CI (tests on every push)
 - [ ] Deploy to AWS (EC2, Parameter Store, S3 logs)
 - [ ] One step rewritten in LangGraph, compared with plain code
 
