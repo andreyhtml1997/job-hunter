@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
 LOG_DIR = ROOT / "logs"
+DB_PATH = DATA_DIR / "hunter.db"  # SQLite: one file, no server to install
 
 load_dotenv(ROOT / ".env")  # does nothing if .env is missing
 

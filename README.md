@@ -1,14 +1,14 @@
 # job-hunter
 
-A small AI-agent pipeline in Python that reads the official DOU vacancy feed every morning for jobs with mobilization deferment (бронювання), scores them against my profile with an LLM, and sends the top matches to Telegram.
+A small AI-agent pipeline in Python that reads the official DOU vacancy feed every 2 hours during the day for jobs with mobilization deferment (бронювання), scores them against my profile with an LLM, and sends the top matches to Telegram.
 
-**Status:** Day 2 of 11 — the bot downloads the DOU feed and saves every vacancy as structured JSON (`data/vacancies.json`).
+**Status:** Day 3 of 11 — the bot downloads the DOU feed with retries, stores every vacancy in SQLite (`data/hunter.db`) and hands on only the ones not processed yet (`data/new.json` lists this run's new ones).
 
 ## Roadmap
 
 - [x] Collector: download the DOU RSS feed, logging
 - [x] Parser: position, company, salary, cities, link, description → JSON
-- [ ] SQLite storage: only new vacancies, retries on network errors
+- [x] SQLite storage: only new vacancies, retries on network errors
 - [ ] LLM filter: score 0–10 with a reason, strict JSON output
 - [ ] Cost/quality comparison: Gemini vs OpenAI vs Anthropic vs local (Ollama)
 - [ ] Delivery: Telegram, daily schedule, Google Sheets via OAuth
@@ -26,4 +26,4 @@ python -m hunter
 python -m pytest
 ```
 
-Requests are made rarely and with pauses, for personal use only.
+One small RSS request every 2 hours (08:00-20:00), with pauses between retries, for personal use only.

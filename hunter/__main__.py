@@ -2,17 +2,26 @@
 
 import json
 import logging
+import sqlite3
 import sys
 import xml.etree.ElementTree as ET
+from contextlib import closing
+from pathlib import Path
 
 import requests
 
-from hunter.config import DATA_DIR, load_settings
-from hunter.fetch import fetch_text, parse_feed
+from hunter import store
+from hunter.config import DATA_DIR, DB_PATH, load_settings
+from hunter.fetch import fetch_text, make_session, parse_feed
 from hunter.log import setup_logging
 from hunter.parse import to_vacancy
 
 log = logging.getLogger("hunter")
+
+
+def write_json(path: Path, data: list[dict]) -> None:
+    # ensure_ascii=False keeps Cyrillic readable; indent=2 like JSON.stringify(x, null, 2)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def main() -> int:
@@ -20,8 +29,9 @@ def main() -> int:
     setup_logging(settings.log_level)
     log.info("Feed: %s", settings.search_url)
 
+    session = make_session(settings.user_agent)
     try:
-        xml_text = fetch_text(settings.search_url, settings.user_agent, settings.request_timeout)
+        xml_text = fetch_text(session, settings.search_url, settings.request_timeout)
     except requests.RequestException as error:
         log.error("Download failed: %s", error)
         return 1
@@ -43,16 +53,33 @@ def main() -> int:
         except Exception:  # one broken item must not stop the whole run
             log.exception("Skipped item: %s", item.get("title"))
 
-    out = DATA_DIR / "vacancies.json"
-    # ensure_ascii=False keeps Cyrillic readable; indent=2 like JSON.stringify(x, null, 2)
-    out.write_text(json.dumps(vacancies, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        # closing() = close the file when the block ends, like try/finally { db.close() }
+        with closing(store.connect(DB_PATH)) as conn:
+            known_before = store.count(conn)
+            fresh = store.save(conn, vacancies)
+            waiting = len(store.pending(conn))
+    except sqlite3.Error as error:
+        log.error("Database error (%s): %s", DB_PATH.name, error)
+        return 1
 
-    log.info("Vacancies: %d → %s", len(vacancies), out.name)
-    for v in vacancies:
-        log.info("  %s | %s | %s", v["position"], v["company"], v["salary"] or "—")
+    write_json(DATA_DIR / "vacancies.json", vacancies)  # everything in today's feed
+    write_json(DATA_DIR / "new.json", fresh)  # only the ones this run saw first
+
+    log.info(
+        "Feed: %d | new: %d | already known: %d | waiting for processing: %d",
+        len(vacancies), len(fresh), len(vacancies) - len(fresh), waiting,
+    )
+    for v in fresh:
+        log.info("  NEW %s | %s | %s", v["position"], v["company"], v["salary"] or "—")
 
     if not vacancies:
         log.warning("0 vacancies — check SEARCH_URL in the browser")
+    elif known_before and len(fresh) == len(vacancies):
+        # The feed shows only the latest ~25. If none of them is familiar,
+        # older ones scrolled off before we looked: some vacancies were missed.
+        log.warning("All %d feed vacancies are new - some may have been missed. Run more often.",
+                    len(vacancies))
     return 0
 
 
